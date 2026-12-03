@@ -134,10 +134,6 @@ export class Terraform extends Renderer.K8sApi.LensExtensionKubeObject<
     title: "Terraforms",
   };
 
-  static getReadyCondition(object: Terraform): TerraformCondition | undefined {
-    return object.status?.conditions?.find((c) => c.type === "Ready");
-  }
-
   static getCondition(object: Terraform, type: string): TerraformCondition | undefined {
     return object.status?.conditions?.find((c) => c.type === type);
   }
@@ -159,14 +155,6 @@ export class Terraform extends Renderer.K8sApi.LensExtensionKubeObject<
     return lockHeld?.status === "True" || Boolean(object.status?.lock?.pending);
   }
 
-  static getApprovePlan(object: Terraform): string | undefined {
-    return object.spec.approvePlan;
-  }
-
-  static isAutoApprove(object: Terraform): boolean {
-    return object.spec.approvePlan === "auto";
-  }
-
   static getSourceRef(object: Terraform): CrossNamespaceSourceReference {
     return object.spec.sourceRef;
   }
@@ -183,30 +171,33 @@ export class Terraform extends Renderer.K8sApi.LensExtensionKubeObject<
   }
 
   static getReadyMessage(object: Terraform): string {
-    const ready = Terraform.getReadyCondition(object);
+    const ready = Terraform.getCondition(object, "Ready");
     return ready?.message ?? "—";
   }
 
   static getReadyStatus(object: Terraform): "True" | "False" | "Unknown" | undefined {
-    return Terraform.getReadyCondition(object)?.status;
+    return Terraform.getCondition(object, "Ready")?.status;
   }
 }
 
 // The default KubeApi.patch only targets the main resource. Some tofu-controller
 // operations (notably `replan`) need to mutate the `/status` subresource — the same
-// surface tfctl uses. KubeApi exposes a protected `request: KubeJsonApi`, so a thin
-// subclass can do the raw PATCH against `<resourceUrl>/status`.
-export class TerraformApi extends Renderer.K8sApi.KubeApi<Terraform> {
-  async patchStatus(
-    desc: { name: string; namespace: string },
-    statusPatch: Partial<TerraformStatus>,
-  ): Promise<Terraform | null> {
-    const url = `${this.formatUrlForNotListing(desc)}/status`;
-    return this.request.patch(
-      url,
-      { data: { status: statusPatch } },
-      { headers: { "content-type": "application/merge-patch+json" } },
-    ) as Promise<Terraform | null>;
-  }
+// surface tfctl uses. In Freelens 1.x the exported `KubeApi` is a factory that returns
+// a base instance, so a subclass can't add methods; instead, reuse the host-created API
+// for this CRD and issue the raw PATCH through its (protected) `request`.
+interface StatusPatchableApi {
+  formatUrlForNotListing(desc: { name: string; namespace: string }): string;
+  request: {
+    patch(url: string, query: { data: unknown }, init: { headers: Record<string, string> }): Promise<unknown>;
+  };
 }
-export class TerraformStore extends Renderer.K8sApi.KubeObjectStore<Terraform, TerraformApi> {}
+
+export async function patchTerraformStatus(object: Terraform, statusPatch: Partial<TerraformStatus>): Promise<void> {
+  const api = Terraform.getApi() as unknown as StatusPatchableApi;
+  const url = `${api.formatUrlForNotListing({ name: object.getName(), namespace: object.getNs() ?? "" })}/status`;
+  await api.request.patch(
+    url,
+    { data: { status: statusPatch } },
+    { headers: { "content-type": "application/merge-patch+json" } },
+  );
+}

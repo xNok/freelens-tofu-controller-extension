@@ -5,6 +5,7 @@ import {
   TERRAFORM_GROUP,
   TERRAFORM_PLURAL,
 } from "../../common/terraform-constants";
+import { isForbidden } from "./errors";
 
 const {
   K8sApi: { crdApi, deploymentApi },
@@ -18,11 +19,6 @@ export interface ControllerStatus {
   controllerDeploymentName?: string;
   /** Last error encountered while detecting, if any (e.g. RBAC forbidden). */
   error?: string;
-}
-
-function isForbidden(err: unknown): boolean {
-  const msg = String(err ?? "").toLowerCase();
-  return msg.includes("forbidden") || msg.includes("unauthorized") || msg.includes("status code 403");
 }
 
 const crdName = `${TERRAFORM_PLURAL}.${TERRAFORM_GROUP}`;
@@ -67,7 +63,7 @@ export async function detectController(controllerNamespace: string): Promise<Con
         (c) => typeof c.image === "string" && CONTROLLER_IMAGE_PATTERN.test(c.image),
       )?.image;
       if (image) {
-        recordDeployment(status, dep, dep.getName());
+        recordDeployment(status, dep, dep.getName(), image);
         return status;
       }
     }
@@ -78,11 +74,22 @@ export async function detectController(controllerNamespace: string): Promise<Con
   return status;
 }
 
-function recordDeployment(status: ControllerStatus, dep: { spec?: any; status?: any }, name: string): void {
+function recordDeployment(
+  status: ControllerStatus,
+  dep: { spec?: any; status?: any },
+  name: string,
+  image?: string,
+): void {
   status.controllerDeployed = true;
   status.controllerDeploymentName = name;
-  const image = dep.spec?.template?.spec?.containers?.[0]?.image;
-  status.controllerImage = typeof image === "string" ? image : undefined;
+  // Prefer the container that matched the controller image; known-name lookups fall
+  // back to the first matching container, then the first container.
+  const containers: { image?: unknown }[] = dep.spec?.template?.spec?.containers ?? [];
+  const candidate =
+    image ??
+    containers.find((c) => typeof c.image === "string" && CONTROLLER_IMAGE_PATTERN.test(c.image))?.image ??
+    containers[0]?.image;
+  status.controllerImage = typeof candidate === "string" ? candidate : undefined;
   const ready = dep.status?.readyReplicas ?? 0;
   const desired = dep.status?.replicas ?? 0;
   status.controllerReady = ready > 0 && ready === desired;

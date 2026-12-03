@@ -15,6 +15,7 @@ import { TerraformReconcileMenuItem } from "./menus/terraform-reconcile-menu-ite
 import { TerraformReplanMenuItem } from "./menus/terraform-replan-menu-item";
 import { TerraformShowPlanMenuItem } from "./menus/terraform-show-plan-menu-item";
 import { TerraformSuspendToggleMenuItem } from "./menus/terraform-suspend-toggle-menu-item";
+import { PAGE_IDS, pageUrl } from "./navigation";
 import { TerraformNewPage } from "./pages/terraform-new-page";
 import { TerraformOverviewPage } from "./pages/terraform-overview-page";
 import { TerraformsPage } from "./pages/terraforms-page-v1alpha2";
@@ -50,19 +51,19 @@ export default class TofuControllerRenderer extends Renderer.LensExtension {
 
   clusterPages = [
     {
-      id: "tofu-overview",
+      id: PAGE_IDS.overview,
       components: {
         Page: () => <TerraformOverviewPage extension={this} />,
       },
     },
     {
-      id: "tofu-terraforms",
+      id: PAGE_IDS.terraforms,
       components: {
         Page: () => <TerraformsPage extension={this} />,
       },
     },
     {
-      id: "tofu-new",
+      id: PAGE_IDS.newTerraform,
       components: {
         Page: () => <TerraformNewPage extension={this} />,
       },
@@ -79,7 +80,7 @@ export default class TofuControllerRenderer extends Renderer.LensExtension {
     },
     {
       parentId: "tofu-controller",
-      target: { pageId: "tofu-overview" },
+      target: { pageId: PAGE_IDS.overview },
       title: "Overview",
       components: {
         Icon: () => null,
@@ -87,7 +88,7 @@ export default class TofuControllerRenderer extends Renderer.LensExtension {
     },
     {
       parentId: "tofu-controller",
-      target: { pageId: "tofu-terraforms" },
+      target: { pageId: PAGE_IDS.terraforms },
       title: "Terraforms",
       components: {
         Icon: () => null,
@@ -166,21 +167,21 @@ export default class TofuControllerRenderer extends Renderer.LensExtension {
       id: "tofu-controller.overview",
       title: "Tofu Controller: open overview",
       action: ({ navigate }: { navigate: (url: string) => void }) => {
-        navigate(`/extension/${this.sanitizedExtensionId}/tofu-overview`);
+        navigate(pageUrl(this, PAGE_IDS.overview));
       },
     },
     {
       id: "tofu-controller.terraforms.list",
       title: "Tofu Controller: open Terraform list",
       action: ({ navigate }: { navigate: (url: string) => void }) => {
-        navigate(`/extension/${this.sanitizedExtensionId}/tofu-terraforms`);
+        navigate(pageUrl(this, PAGE_IDS.terraforms));
       },
     },
     {
       id: "tofu-controller.terraforms.new",
       title: "Tofu Controller: new Terraform resource",
       action: ({ navigate }: { navigate: (url: string) => void }) => {
-        navigate(`/extension/${this.sanitizedExtensionId}/tofu-new`);
+        navigate(pageUrl(this, PAGE_IDS.newTerraform));
       },
     },
   ];

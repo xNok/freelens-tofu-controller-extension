@@ -1,5 +1,5 @@
 import { Renderer } from "@freelensapp/extensions";
-import { ANNOTATIONS } from "../../common/terraform-constants";
+import { reconcileRequestPatch } from "../../common/terraform-constants";
 import { withErrorPage } from "../components/error-page";
 import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
 
@@ -37,11 +37,7 @@ export const TerraformForceUnlockMenuItem = (props: TerraformForceUnlockMenuItem
             await store.patch(
               object,
               {
-                metadata: {
-                  annotations: {
-                    [ANNOTATIONS.reconcileRequest]: new Date().toISOString(),
-                  },
-                },
+                ...reconcileRequestPatch(),
                 ...(tfstatePatch ? { spec: { tfstate: tfstatePatch } } : {}),
               },
               "merge",

@@ -1,7 +1,8 @@
-import { Renderer } from "@freelensapp/extensions";
-import { ANNOTATIONS } from "../../common/terraform-constants";
+import { Common, Renderer } from "@freelensapp/extensions";
+import { reconcileRequestPatch } from "../../common/terraform-constants";
 import { withErrorPage } from "../components/error-page";
-import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
+import { isForbidden } from "../k8s/errors";
+import { patchTerraformStatus, Terraform } from "../k8s/terraform/terraform-v1alpha2";
 
 const {
   Component: { ConfirmDialog, Icon, MenuItem, Notifications },
@@ -35,31 +36,21 @@ export const TerraformReplanMenuItem = (props: TerraformReplanMenuItemProps) =>
         ok: async () => {
           try {
             // Mirror tfctl: PATCH /status to clear plan.pending, then PATCH the main
-            // resource to request a reconcile. If status PATCH is rejected (typically
-            // RBAC on the `terraforms/status` subresource), fall back to the spec-only
-            // path so users without that permission still get a best-effort replan.
+            // resource to request a reconcile. If the status PATCH is denied by RBAC on
+            // the `terraforms/status` subresource, fall back to the spec-only path so
+            // users without that permission still get a best-effort replan.
             let statusCleared = true;
             try {
-              await store.api.patchStatus({ name, namespace: ns }, { plan: { pending: "" } });
+              await patchTerraformStatus(object, { plan: { pending: "" } });
             } catch (statusErr) {
+              if (!isForbidden(statusErr)) throw statusErr;
               statusCleared = false;
-              console.warn(`[replan] status patch failed, falling back to spec-only path:`, statusErr);
+              Common.logger.warn(
+                `[${props.extension.name}] replan: status patch denied, falling back to spec-only path: ${statusErr}`,
+              );
             }
 
-            await store.patch(
-              object,
-              {
-                metadata: {
-                  annotations: {
-                    [ANNOTATIONS.reconcileRequest]: new Date().toISOString(),
-                  },
-                },
-                spec: {
-                  approvePlan: "",
-                },
-              },
-              "merge",
-            );
+            await store.patch(object, { ...reconcileRequestPatch(), spec: { approvePlan: "" } }, "merge");
 
             if (statusCleared) {
               Notifications.ok(`Replan requested for ${name}`);

@@ -16,16 +16,14 @@ export const TerraformPreferenceInput = observer(() => {
       theme="round-black"
       placeholder={CONTROLLER_DEFAULT_NAMESPACE}
       value={preferences.controllerNamespace}
-      onChange={(v: string) => {
-        preferences.controllerNamespace = v || CONTROLLER_DEFAULT_NAMESPACE;
-      }}
+      onChange={(v: string) => preferences.setControllerNamespace(v)}
     />
   );
 });
 
 export const TerraformPreferenceHint = () => (
   <span>
-    Namespace where the tofu-controller is deployed. Used to detect installation status and to locate runner pods for
-    the break-glass action.
+    Namespace where the tofu-controller is deployed. Used to detect installation status and as the default namespace for
+    new Terraform resources.
   </span>
 );

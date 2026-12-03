@@ -1,5 +1,5 @@
 import { Common } from "@freelensapp/extensions";
-import { makeObservable, observable } from "mobx";
+import { action, makeObservable, observable } from "mobx";
 import { CONTROLLER_DEFAULT_NAMESPACE } from "../terraform-constants";
 
 export interface TerraformPreferencesModel {
@@ -17,6 +17,11 @@ export class TerraformPreferencesStore extends Common.Store.ExtensionStore<Terra
       },
     });
     makeObservable(this);
+  }
+
+  @action
+  setControllerNamespace(namespace: string): void {
+    this.controllerNamespace = namespace || CONTROLLER_DEFAULT_NAMESPACE;
   }
 
   fromStore({ controllerNamespace }: TerraformPreferencesModel): void {

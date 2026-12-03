@@ -26,7 +26,7 @@ export const TerraformDetails = observer((props: TerraformDetailsProps) =>
     const { object } = props;
     if (!object) return <></>;
 
-    const ready = Terraform.getReadyCondition(object);
+    const ready = Terraform.getCondition(object, "Ready");
     const planCond = Terraform.getCondition(object, "Plan");
     const applyCond = Terraform.getCondition(object, "Apply");
     const stateLock = Terraform.getCondition(object, "StateLocked");

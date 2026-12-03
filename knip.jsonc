@@ -15,7 +15,5 @@
   },
   "vite": {
     "config": ["electron.vite.config.js"]
-  },
-
-  "exclude": ["exports"]
+  }
 }

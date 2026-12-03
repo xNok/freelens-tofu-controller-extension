@@ -30,6 +30,11 @@ export const ANNOTATIONS = {
   breakTheGlassRequest: "break-the-glass.tf-controller/requestedAt",
 } as const;
 
+// Merge-patch fragment that asks Flux to reconcile now, as `flux reconcile` / tfctl do.
+export function reconcileRequestPatch(at = new Date()) {
+  return { metadata: { annotations: { [ANNOTATIONS.reconcileRequest]: at.toISOString() } } };
+}
+
 export const PLAN_LABELS = {
   planName: `${TERRAFORM_GROUP}/plan-name`,
   workspace: `${TERRAFORM_GROUP}/plan-workspace`,
@@ -37,8 +42,6 @@ export const PLAN_LABELS = {
 
 export const PLAN_ANNOTATIONS = {
   chunkIndex: `${TERRAFORM_GROUP}/plan-chunk`,
-  hash: `${TERRAFORM_GROUP}/plan-hash`,
-  savedPlan: "savedPlan",
 } as const;
 
 export type ForceUnlockValue = "auto" | "yes" | "no";

@@ -12,12 +12,13 @@ import {
 import { withErrorPage } from "../components/error-page";
 import { type ControllerStatus, detectController } from "../k8s/controller-detect";
 import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
+import { PAGE_IDS, pageUrl } from "../navigation";
 import styles from "./terraform-overview.module.scss";
 import stylesInline from "./terraform-overview.module.scss?inline";
 
 const { observer } = MobxReact;
 const {
-  Component: { Badge, Button, Icon, NamespaceSelectFilter, PieChart, Spinner, TabLayout },
+  Component: { Badge, Button, Icon, NamespaceSelectFilter, Notifications, PieChart, Spinner, TabLayout },
   K8sApi: { eventStore },
   Navigation: { navigate },
 } = Renderer;
@@ -51,7 +52,7 @@ function bucket(items: Terraform[]): Buckets {
     lockedItems: [],
   };
   for (const t of items) {
-    const ready = Terraform.getReadyCondition(t);
+    const ready = Terraform.getCondition(t, "Ready");
     if (Terraform.isSuspended(t)) {
       b.suspended += 1;
     } else if (!ready) {
@@ -91,41 +92,51 @@ export const TerraformOverviewPage = observer((props: TerraformOverviewPageProps
     const [status, setStatus] = useState<ControllerStatus | undefined>(undefined);
     const [detecting, setDetecting] = useState(true);
 
-    // Tracks whether the component is still mounted across awaits so we don't
-    // setState() on an unmounted component or after a namespace switch.
-    const aliveRef = useRef(true);
+    // Bumped on every effect run and cleanup, so a refresh started for a previous
+    // namespace (or before unmount) can tell its results are stale and drop them.
+    const generationRef = useRef(0);
+    // Generation of the refresh currently in flight, so a slow refresh isn't
+    // stacked with polls from the same generation.
+    const inFlightRef = useRef<number | undefined>(undefined);
 
     const refresh = useCallback(async () => {
-      if (!aliveRef.current) return;
-      setDetecting(true);
-      const s = await detectController(preferences.controllerNamespace);
-      if (!aliveRef.current) return;
-      setStatus(s);
-      if (s.crdInstalled) {
-        // Performance Optimization: Load both the Terraform store and the cluster eventStore
-        // concurrently using Promise.allSettled. Because both stores issue independent K8s API
-        // requests, running them in parallel reduces store loading latency from T1 + T2 to max(T1, T2)
-        // (~50% reduction in network round-trip delay) during initial mount and polling intervals.
-        const [tfResult, eventResult] = await Promise.allSettled([
-          Terraform.getStore<Terraform>().loadAll(),
-          eventStore.loadAll(),
-        ]);
-        if (tfResult.status === "rejected") {
-          Common.logger.warn(`[${props.extension.name}] terraform store load: ${tfResult.reason}`);
+      const generation = generationRef.current;
+      if (inFlightRef.current === generation) return;
+      inFlightRef.current = generation;
+      const isCurrent = () => generationRef.current === generation;
+      try {
+        setDetecting(true);
+        const s = await detectController(preferences.controllerNamespace);
+        if (!isCurrent()) return;
+        setStatus(s);
+        if (s.crdInstalled) {
+          // Performance Optimization: Load both the Terraform store and the cluster eventStore
+          // concurrently using Promise.allSettled. Because both stores issue independent K8s API
+          // requests, running them in parallel reduces store loading latency from T1 + T2 to max(T1, T2)
+          // (~50% reduction in network round-trip delay) during initial mount and polling intervals.
+          const [tfResult, eventResult] = await Promise.allSettled([
+            Terraform.getStore<Terraform>().loadAll(),
+            eventStore.loadAll(),
+          ]);
+          if (tfResult.status === "rejected") {
+            Common.logger.warn(`[${props.extension.name}] terraform store load: ${tfResult.reason}`);
+          }
+          if (eventResult.status === "rejected") {
+            Common.logger.warn(`[${props.extension.name}] event store load: ${eventResult.reason}`);
+          }
         }
-        if (eventResult.status === "rejected") {
-          Common.logger.warn(`[${props.extension.name}] event store load: ${eventResult.reason}`);
-        }
+        if (isCurrent()) setDetecting(false);
+      } finally {
+        if (inFlightRef.current === generation) inFlightRef.current = undefined;
       }
-      if (aliveRef.current) setDetecting(false);
     }, [preferences.controllerNamespace, props.extension.name]);
 
     useEffect(() => {
-      aliveRef.current = true;
+      generationRef.current += 1;
       void refresh();
       const id = setInterval(() => void refresh(), 30_000);
       return () => {
-        aliveRef.current = false;
+        generationRef.current += 1;
         clearInterval(id);
       };
     }, [refresh]);
@@ -166,6 +177,14 @@ export const TerraformOverviewPage = observer((props: TerraformOverviewPageProps
     })();
 
     const installCommand = `kubectl apply -f ${RELEASE_MANIFEST_URL}`;
+    const copyInstallCommand = async () => {
+      try {
+        await navigator.clipboard.writeText(installCommand);
+        Notifications.ok("Install command copied to clipboard");
+      } catch (err) {
+        Notifications.error(`Copy failed: ${err}`);
+      }
+    };
 
     // chart.js types aren't installed; cast through unknown to satisfy strict TS while keeping runtime shape.
     const chartData = {
@@ -191,7 +210,7 @@ export const TerraformOverviewPage = observer((props: TerraformOverviewPageProps
       ],
     } as unknown as Renderer.Component.PieChartData;
 
-    const terraformsUrl = `/extension/${props.extension.sanitizedExtensionId}/tofu-terraforms`;
+    const terraformsUrl = pageUrl(props.extension, PAGE_IDS.terraforms);
 
     const renderInstalled = () => (
       <>
@@ -264,10 +283,7 @@ export const TerraformOverviewPage = observer((props: TerraformOverviewPageProps
 
         <div className={styles.actions} style={{ marginTop: "1rem" }}>
           <Button label="Open Terraforms" primary onClick={() => navigate(terraformsUrl)} />
-          <Button
-            label="New Terraform"
-            onClick={() => navigate(`/extension/${props.extension.sanitizedExtensionId}/tofu-new`)}
-          />
+          <Button label="New Terraform" onClick={() => navigate(pageUrl(props.extension, PAGE_IDS.newTerraform))} />
           <Button label="Refresh" plain onClick={refresh} />
         </div>
 
@@ -379,7 +395,7 @@ export const TerraformOverviewPage = observer((props: TerraformOverviewPageProps
           <Button label="Re-detect" primary onClick={refresh} />
           {!status?.error ? (
             <>
-              <Button label="Copy install command" onClick={() => navigator.clipboard?.writeText(installCommand)} />
+              <Button label="Copy install command" onClick={copyInstallCommand} />
               <Button
                 label="Open install docs"
                 onClick={() => window.open(INSTALL_DOCS_URL, "_blank", "noopener,noreferrer")}

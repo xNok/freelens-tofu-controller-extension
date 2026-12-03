@@ -1,5 +1,5 @@
 import { Renderer } from "@freelensapp/extensions";
-import { ANNOTATIONS } from "../../common/terraform-constants";
+import { reconcileRequestPatch } from "../../common/terraform-constants";
 import { withErrorPage } from "../components/error-page";
 import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
 
@@ -20,17 +20,7 @@ export const TerraformReconcileMenuItem = (props: TerraformReconcileMenuItemProp
 
     const reconcile = async () => {
       try {
-        await store.patch(
-          object,
-          {
-            metadata: {
-              annotations: {
-                [ANNOTATIONS.reconcileRequest]: new Date().toISOString(),
-              },
-            },
-          },
-          "merge",
-        );
+        await store.patch(object, reconcileRequestPatch(), "merge");
         Notifications.ok(`Reconciliation requested for ${object.getName()}`);
       } catch (err) {
         Notifications.error(`Reconcile failed: ${err}`);

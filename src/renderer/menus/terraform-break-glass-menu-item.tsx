@@ -1,5 +1,5 @@
 import { Renderer } from "@freelensapp/extensions";
-import { ANNOTATIONS } from "../../common/terraform-constants";
+import { ANNOTATIONS, reconcileRequestPatch } from "../../common/terraform-constants";
 import { withErrorPage } from "../components/error-page";
 import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
 
@@ -22,16 +22,19 @@ export const TerraformBreakGlassMenuItem = (props: TerraformBreakGlassMenuItemPr
       ConfirmDialog.open({
         ok: async () => {
           try {
-            const ns = object.getNs() ?? "";
+            const ns = object.getNs();
+            if (!ns) throw new Error("Terraform resource has no namespace");
             const pod = Terraform.getRunnerPodName(object);
+            const now = new Date();
+            const reconcile = reconcileRequestPatch(now);
 
             await store.patch(
               object,
               {
                 metadata: {
                   annotations: {
-                    [ANNOTATIONS.breakTheGlassRequest]: new Date().toISOString(),
-                    [ANNOTATIONS.reconcileRequest]: new Date().toISOString(),
+                    ...reconcile.metadata.annotations,
+                    [ANNOTATIONS.breakTheGlassRequest]: now.toISOString(),
                   },
                 },
               },

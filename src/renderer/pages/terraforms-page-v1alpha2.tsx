@@ -1,7 +1,8 @@
 import { Renderer } from "@freelensapp/extensions";
 import * as MobxReact from "mobx-react";
 import { withErrorPage } from "../components/error-page";
-import { Terraform, type TerraformApi } from "../k8s/terraform/terraform-v1alpha2";
+import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
+import { PAGE_IDS, pageUrl } from "../navigation";
 import styles from "./terraforms-page.module.scss";
 import stylesInline from "./terraforms-page.module.scss?inline";
 
@@ -14,7 +15,7 @@ const {
 
 const KubeObject = Terraform;
 type KubeObject = Terraform;
-type KubeObjectApi = TerraformApi;
+type KubeObjectApi = Renderer.K8sApi.KubeApi<Terraform>;
 
 const sortingCallbacks = {
   name: (object: KubeObject) => object.getName(),
@@ -76,7 +77,7 @@ export const TerraformsPage = observer((props: TerraformsPageProps) =>
             <KubeObjectAge object={object} key="age" />,
           ]}
           addRemoveButtons={{
-            onAdd: () => navigate(`/extension/${props.extension.sanitizedExtensionId}/tofu-new`),
+            onAdd: () => navigate(pageUrl(props.extension, PAGE_IDS.newTerraform)),
             addTooltip: "New Terraform",
           }}
         />

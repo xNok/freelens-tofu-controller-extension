@@ -1,8 +1,10 @@
 import { Renderer } from "@freelensapp/extensions";
 import { useState } from "react";
+import { TerraformPreferencesStore } from "../../common/store";
 import { TERRAFORM_API_VERSION, TERRAFORM_KIND } from "../../common/terraform-constants";
 import { withErrorPage } from "../components/error-page";
 import { Terraform, type TerraformSpec } from "../k8s/terraform/terraform-v1alpha2";
+import { PAGE_IDS, pageUrl } from "../navigation";
 import styles from "./terraform-new.module.scss";
 import stylesInline from "./terraform-new.module.scss?inline";
 
@@ -24,20 +26,21 @@ export interface TerraformNewPageProps {
 
 export const TerraformNewPage = (props: TerraformNewPageProps) =>
   withErrorPage(props, () => {
+    const preferences = TerraformPreferencesStore.getInstanceOrCreate<TerraformPreferencesStore>();
     const [name, setName] = useState("");
-    const [namespace, setNamespace] = useState("flux-system");
+    const [namespace, setNamespace] = useState(preferences.controllerNamespace);
     const [sourceKind, setSourceKind] = useState<SourceKind>("GitRepository");
     const [sourceName, setSourceName] = useState("");
     const [sourceNamespace, setSourceNamespace] = useState("");
     const [path, setPath] = useState("./");
-    const [interval, setInterval] = useState("1m");
+    const [reconcileInterval, setReconcileInterval] = useState("1m");
     const [approvePlan, setApprovePlan] = useState("");
     const [planOnly, setPlanOnly] = useState(false);
     const [destroy, setDestroy] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
     const submit = async () => {
-      if (!name || !namespace || !sourceName || !interval) {
+      if (!name || !namespace || !sourceName || !reconcileInterval) {
         Notifications.error("Name, namespace, source name, and interval are required");
         return;
       }
@@ -45,7 +48,7 @@ export const TerraformNewPage = (props: TerraformNewPageProps) =>
       try {
         const store = Terraform.getStore<Terraform>();
         const spec: TerraformSpec = {
-          interval,
+          interval: reconcileInterval,
           path,
           sourceRef: {
             kind: sourceKind,
@@ -65,10 +68,10 @@ export const TerraformNewPage = (props: TerraformNewPageProps) =>
           },
         );
         Notifications.ok(`Created Terraform ${namespace}/${name}`);
-        navigate(`/extension/${props.extension.sanitizedExtensionId}/tofu-terraforms`);
+        // Navigating unmounts this page, so only reset `submitting` on failure.
+        navigate(pageUrl(props.extension, PAGE_IDS.terraforms));
       } catch (err) {
         Notifications.error(`Create failed: ${err}`);
-      } finally {
         setSubmitting(false);
       }
     };
@@ -96,7 +99,7 @@ export const TerraformNewPage = (props: TerraformNewPageProps) =>
 
           <div className={styles.grid}>
             <div className={styles.field}>
-              <label>Source kind</label>
+              <label htmlFor="tf-source-kind">Source kind</label>
               <Select
                 id="tf-source-kind"
                 themeName="lens"
@@ -130,7 +133,7 @@ export const TerraformNewPage = (props: TerraformNewPageProps) =>
           <div className={styles.grid}>
             <div className={styles.field}>
               <label htmlFor="tf-interval">Interval</label>
-              <Input id="tf-interval" value={interval} onChange={setInterval} placeholder="1m" />
+              <Input id="tf-interval" value={reconcileInterval} onChange={setReconcileInterval} placeholder="1m" />
             </div>
             <div className={styles.field}>
               <label htmlFor="tf-approve">Approve plan</label>
