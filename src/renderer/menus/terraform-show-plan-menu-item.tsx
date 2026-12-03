@@ -1,25 +1,19 @@
-import { Renderer } from "@freelensapp/extensions";
-import { withErrorPage } from "../components/error-page";
 import { showPlanInDock } from "../details/plan-viewer";
-import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
+import { TerraformMenuItem } from "./terraform-menu-item";
 
-const {
-  Component: { Icon, MenuItem },
-} = Renderer;
+import type { Common } from "@freelensapp/extensions";
 
-export interface TerraformShowPlanMenuItemProps extends Renderer.Component.KubeObjectMenuProps<Terraform> {
-  extension: Renderer.LensExtension;
-}
+import type { Terraform } from "../k8s/terraform/terraform-v1alpha2";
 
-export const TerraformShowPlanMenuItem = (props: TerraformShowPlanMenuItemProps) =>
-  withErrorPage(props, () => {
-    const { object, toolbar } = props;
-    if (!object) return <></>;
+export const TerraformShowPlanMenuItem = ({ object, toolbar }: Common.Types.KubeObjectMenuItemProps<Terraform>) => {
+  if (!object) return <></>;
 
-    return (
-      <MenuItem onClick={() => showPlanInDock(object)}>
-        <Icon material="receipt_long" interactive={toolbar} title="Show plan" />
-        <span className="title">Show plan</span>
-      </MenuItem>
-    );
-  });
+  return (
+    <TerraformMenuItem
+      icon="receipt_long"
+      title="Show plan"
+      toolbar={toolbar}
+      onClick={() => void showPlanInDock(object)}
+    />
+  );
+};

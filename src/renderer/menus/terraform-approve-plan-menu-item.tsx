@@ -1,70 +1,64 @@
-import { Renderer } from "@freelensapp/extensions";
-import { withErrorPage } from "../components/error-page";
+import { type Common, Renderer } from "@freelensapp/extensions";
 import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
+import { patchWithNotification, TerraformMenuItem } from "./terraform-menu-item";
 
 const {
-  Component: { ConfirmDialog, Icon, MenuItem, Notifications },
+  Component: { ConfirmDialog },
 } = Renderer;
 
-export interface TerraformApprovePlanMenuItemProps extends Renderer.Component.KubeObjectMenuProps<Terraform> {
-  extension: Renderer.LensExtension;
-}
+export const TerraformApprovePlanMenuItem = ({ object, toolbar }: Common.Types.KubeObjectMenuItemProps<Terraform>) => {
+  if (!object) return <></>;
 
-export const TerraformApprovePlanMenuItem = (props: TerraformApprovePlanMenuItemProps) =>
-  withErrorPage(props, () => {
-    const { object, toolbar } = props;
-    if (!object) return <></>;
+  const name = object.getName();
+  const pending = Terraform.getPendingPlan(object);
+  const isAutoApprove = object.spec.approvePlan === "auto";
 
-    const store = Terraform.getStore<Terraform>();
-    const pending = Terraform.getPendingPlan(object);
-
-    const approve = (planId: string) => {
-      ConfirmDialog.open({
-        ok: async () => {
-          try {
-            await store.patch(object, { spec: { approvePlan: planId } }, "merge");
-            Notifications.ok(
-              planId === "auto"
-                ? `Auto-approval enabled for ${object.getName()}`
-                : `Approved plan ${planId} for ${object.getName()}`,
-            );
-          } catch (err) {
-            Notifications.error(`Approval failed: ${err}`);
-          }
-        },
-        labelOk: "Approve",
-        message: (
-          <p>
-            {planId === "auto" ? (
-              <>
-                Enable <b>auto-approval</b> for <b>{object.getName()}</b>? All future plans will be applied without
-                confirmation.
-              </>
-            ) : (
-              <>
-                Approve plan <b>{planId}</b> for <b>{object.getName()}</b>?
-              </>
-            )}
-          </p>
+  const approve = (planId: string) => {
+    ConfirmDialog.open({
+      ok: () =>
+        patchWithNotification(
+          object,
+          { spec: { approvePlan: planId } },
+          {
+            ok: planId === "auto" ? `Auto-approval enabled for ${name}` : `Approved plan ${planId} for ${name}`,
+            action: "Approval",
+          },
         ),
-      });
-    };
+      labelOk: "Approve",
+      message: (
+        <p>
+          {planId === "auto" ? (
+            <>
+              Enable <b>auto-approval</b> for <b>{name}</b>? All future plans will be applied without confirmation.
+            </>
+          ) : (
+            <>
+              Approve plan <b>{planId}</b> for <b>{name}</b>?
+            </>
+          )}
+        </p>
+      ),
+    });
+  };
 
-    return (
-      <>
-        <MenuItem
-          onClick={() => {
-            if (pending) approve(pending);
-          }}
-          disabled={!pending}
-        >
-          <Icon material="check_circle" interactive={toolbar} title="Approve plan" />
-          <span className="title">Approve plan</span>
-        </MenuItem>
-        <MenuItem onClick={() => approve("auto")}>
-          <Icon material="all_inclusive" interactive={toolbar} title="Auto-approve all plans" />
-          <span className="title">Auto-approve</span>
-        </MenuItem>
-      </>
-    );
-  });
+  return (
+    <>
+      <TerraformMenuItem
+        icon="check_circle"
+        title="Approve plan"
+        toolbar={toolbar}
+        disabled={!pending}
+        onClick={() => {
+          if (pending) approve(pending);
+        }}
+      />
+      <TerraformMenuItem
+        icon="all_inclusive"
+        title="Auto-approve"
+        toolbar={toolbar}
+        disabled={isAutoApprove}
+        onClick={() => approve("auto")}
+      />
+    </>
+  );
+};

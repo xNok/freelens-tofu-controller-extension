@@ -122,6 +122,9 @@ export class Terraform extends Renderer.K8sApi.LensExtensionKubeObject<
   TerraformStatus,
   TerraformSpec
 > {
+  declare kind: typeof TERRAFORM_KIND;
+  declare apiVersion: typeof TERRAFORM_API_VERSION;
+
   static readonly kind = TERRAFORM_KIND;
   static readonly namespaced = true;
   static readonly apiBase = TERRAFORM_API_BASE;
@@ -182,21 +185,17 @@ export class Terraform extends Renderer.K8sApi.LensExtensionKubeObject<
 
 // The default KubeApi.patch only targets the main resource. Some tofu-controller
 // operations (notably `replan`) need to mutate the `/status` subresource — the same
-// surface tfctl uses. In Freelens 1.x the exported `KubeApi` is a factory that returns
-// a base instance, so a subclass can't add methods; instead, reuse the host-created API
-// for this CRD and issue the raw PATCH through its (protected) `request`.
-interface StatusPatchableApi {
-  formatUrlForNotListing(desc: { name: string; namespace: string }): string;
-  request: {
-    patch(url: string, query: { data: unknown }, init: { headers: Record<string, string> }): Promise<unknown>;
-  };
-}
-
+// surface tfctl uses — so issue that PATCH by path through the active cluster's
+// KubeJsonApi.
 export async function patchTerraformStatus(object: Terraform, statusPatch: Partial<TerraformStatus>): Promise<void> {
-  const api = Terraform.getApi() as unknown as StatusPatchableApi;
-  const url = `${api.formatUrlForNotListing({ name: object.getName(), namespace: object.getNs() ?? "" })}/status`;
-  await api.request.patch(
-    url,
+  const cluster = Renderer.Catalog.getActiveCluster();
+  if (!cluster) throw new Error("No active cluster");
+  const resourceUrl = Terraform.getApi().formatUrlForNotListing({
+    name: object.getName(),
+    namespace: object.getNs(),
+  });
+  await Renderer.K8sApi.KubeJsonApi.forCluster(cluster.id).patch(
+    `${resourceUrl}/status`,
     { data: { status: statusPatch } },
     { headers: { "content-type": "application/merge-patch+json" } },
   );

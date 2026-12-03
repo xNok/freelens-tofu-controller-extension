@@ -19,8 +19,18 @@ This extension is a companion for [Flux Tofu Controller](https://github.com/flux
 ## Requirements
 
 - Kubernetes >= 1.24
-- Freelens >= 1.8.0
+- Freelens >= 2.0.0
 - Flux Tofu Controller (installed in the cluster)
+
+### Freelens compatibility
+
+| Freelens | Extension branch                                                                             |
+| -------- | -------------------------------------------------------------------------------------------- |
+| 2.x      | `main`                                                                                       |
+| 1.x      | [`release/1.x`](https://github.com/xNok/freelens-tofu-controller-extension/tree/release/1.x) |
+
+Freelens 2 refuses extensions built for 1.x and the other way around, so install
+the release that matches your Freelens.
 
 ## API supported
 
@@ -55,15 +65,13 @@ nvm install
 mise install
 # or
 winget install CoreyButler.NVMforWindows
-nvm install 24.15.0
-nvm use 24.15.0
+nvm install 24.22.3
+nvm use 24.22.3
 ```
 
-Install Pnpm:
+Install Pnpm (`mise install` above already does):
 
 ```sh
-corepack install
-# or
 curl -fsSL https://get.pnpm.io/install.sh | sh -
 # or
 winget install pnpm.pnpm
@@ -91,47 +99,35 @@ to be loaded, or drag and drop the extension tarball into the Freelens window.
 After loading for a moment, the extension should appear in the list of enabled
 extensions.
 
+### Development loop
+
+Install this checkout from a directory: in Freelens, open the Extensions page and
+give it the path of the repository. Then rebuild on every change:
+
+```sh
+pnpm dev
+```
+
 ### Check code statically
 
 ```sh
+pnpm type:check
 pnpm lint:check
-```
-
-or
-
-```sh
-pnpm trunk:check
-```
-
-and
-
-```sh
-pnpm build
 pnpm knip:check
 ```
 
-### Testing the extension with unpublished Freelens
-
-In Freelens working repository:
+### Tests
 
 ```sh
-rm -f *.tgz
-pnpm i
-pnpm build
-pnpm pack -r
+pnpm test:unit
 ```
 
-then for extension:
+The integration tests drive a Freelens dev instance over CDP (`pnpm dev` of a
+[freelensapp/freelens](https://github.com/freelensapp/freelens) checkout) and
+are skipped when none is running:
 
 ```sh
-echo "overrides:" >> pnpm-workspace.yaml
-for i in ../freelens/*.tgz; do
-  name=$(tar zxOf $i package/package.json | yq -r .name)
-  echo "  \"$name\": $i" >> pnpm-workspace.yaml
-done
-
-pnpm clean:node_modules
-pnpm build
+pnpm test:integration
 ```
 
 ## License

@@ -1,72 +1,53 @@
-import { Renderer } from "@freelensapp/extensions";
+import { type Common, Renderer } from "@freelensapp/extensions";
 import { reconcileRequestPatch } from "../../common/terraform-constants";
-import { withErrorPage } from "../components/error-page";
-import { Terraform } from "../k8s/terraform/terraform-v1alpha2";
+import { Terraform, type TFStateSpec } from "../k8s/terraform/terraform-v1alpha2";
+import { patchWithNotification, TerraformMenuItem } from "./terraform-menu-item";
 
 const {
-  Component: { ConfirmDialog, Icon, MenuItem, Notifications },
+  Component: { ConfirmDialog },
 } = Renderer;
 
-export interface TerraformForceUnlockMenuItemProps extends Renderer.Component.KubeObjectMenuProps<Terraform> {
-  extension: Renderer.LensExtension;
+/**
+ * The `spec.tfstate` patch that asks the controller to release the state lock, or undefined when none is needed.
+ * Mirrors tfctl: a resource already on `forceUnlock: auto` is not downgraded to the one-shot "yes".
+ */
+export function forceUnlockTfstatePatch(object: Terraform): TFStateSpec | undefined {
+  const lockId = Terraform.getPendingLock(object);
+  const lockIdentifier = lockId ? { lockIdentifier: lockId } : {};
+  if (object.spec.tfstate?.forceUnlock === "auto") return lockId ? lockIdentifier : undefined;
+  return { forceUnlock: "yes", ...lockIdentifier };
 }
 
-export const TerraformForceUnlockMenuItem = (props: TerraformForceUnlockMenuItemProps) =>
-  withErrorPage(props, () => {
-    const { object, toolbar } = props;
-    if (!object) return <></>;
+export const TerraformForceUnlockMenuItem = ({ object, toolbar }: Common.Types.KubeObjectMenuItemProps<Terraform>) => {
+  if (!object) return <></>;
 
-    const store = Terraform.getStore<Terraform>();
-    const lockId = Terraform.getPendingLock(object);
-    const wasAuto = object.spec.tfstate?.forceUnlock === "auto";
+  const lockId = Terraform.getPendingLock(object);
 
-    const unlock = () => {
-      ConfirmDialog.open({
-        ok: async () => {
-          try {
-            // Mirror tfctl's behavior: if the user already opted into auto-unlock, don't downgrade
-            // them to one-shot "yes" — only set the field when they're on the default ("no").
-            const tfstatePatch = wasAuto
-              ? lockId
-                ? { lockIdentifier: lockId }
-                : undefined
-              : {
-                  forceUnlock: "yes" as const,
-                  ...(lockId ? { lockIdentifier: lockId } : {}),
-                };
-            await store.patch(
-              object,
-              {
-                ...reconcileRequestPatch(),
-                ...(tfstatePatch ? { spec: { tfstate: tfstatePatch } } : {}),
-              },
-              "merge",
-            );
-            Notifications.ok(`Force unlock requested for ${object.getName()}`);
-          } catch (err) {
-            Notifications.error(`Force unlock failed: ${err}`);
-          }
-        },
-        labelOk: "Force unlock",
-        message: (
-          <p>
-            Force-unlock the Terraform state for <b>{object.getName()}</b>?
-            {lockId ? (
-              <>
-                {" "}
-                Pending lock ID: <code>{lockId}</code>.
-              </>
-            ) : null}{" "}
-            This is potentially destructive — only run it if you are certain no other apply is in flight.
-          </p>
-        ),
-      });
-    };
+  const unlock = () => {
+    ConfirmDialog.open({
+      ok: () => {
+        const tfstatePatch = forceUnlockTfstatePatch(object);
+        return patchWithNotification(
+          object,
+          { ...reconcileRequestPatch(), ...(tfstatePatch ? { spec: { tfstate: tfstatePatch } } : {}) },
+          { ok: `Force unlock requested for ${object.getName()}`, action: "Force unlock" },
+        );
+      },
+      labelOk: "Force unlock",
+      message: (
+        <p>
+          Force-unlock the Terraform state for <b>{object.getName()}</b>?
+          {lockId ? (
+            <>
+              {" "}
+              Pending lock ID: <code>{lockId}</code>.
+            </>
+          ) : null}{" "}
+          This is potentially destructive — only run it if you are certain no other apply is in flight.
+        </p>
+      ),
+    });
+  };
 
-    return (
-      <MenuItem onClick={unlock}>
-        <Icon material="lock_open" interactive={toolbar} title="Force unlock" />
-        <span className="title">Force unlock</span>
-      </MenuItem>
-    );
-  });
+  return <TerraformMenuItem icon="lock_open" title="Force unlock" toolbar={toolbar} onClick={unlock} />;
+};

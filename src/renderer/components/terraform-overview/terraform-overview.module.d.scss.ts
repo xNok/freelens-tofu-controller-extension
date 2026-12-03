@@ -10,10 +10,10 @@ declare const classNames: {
   readonly chartCard: "chartCard";
   readonly chartTitle: "chartTitle";
   readonly chartWrapper: "chartWrapper";
-  readonly summary: "summary";
-  readonly card: "card";
-  readonly label: "label";
-  readonly value: "value";
+  readonly statValue: "statValue";
+  readonly secondaryText: "secondaryText";
+  readonly pageActions: "pageActions";
   readonly section: "section";
+  readonly table: "table";
 };
 export = classNames;
