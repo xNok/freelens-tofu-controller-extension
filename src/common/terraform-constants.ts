@@ -11,7 +11,7 @@ export const TERRAFORM_VERSION = "v1alpha2";
 export const TERRAFORM_API_VERSION = `${TERRAFORM_GROUP}/${TERRAFORM_VERSION}` as const;
 export const TERRAFORM_API_BASE = `/apis/${TERRAFORM_API_VERSION}/terraforms` as const;
 
-export const TERRAFORM_KIND = "Terraform";
+export const TERRAFORM_KIND = "Terraform" as const;
 export const TERRAFORM_PLURAL = "terraforms";
 export const TERRAFORM_SINGULAR = "terraform";
 export const TERRAFORM_SHORT_NAMES = ["tf"];
