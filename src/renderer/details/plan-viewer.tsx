@@ -10,6 +10,27 @@ const {
 } = Renderer;
 
 /**
+ * The label selector of the plan ConfigMaps (human mode) or Secrets (json mode) of a Terraform. JSON-mode plans are
+ * stored under `<name>.json` so the same label key can disambiguate human vs json artifacts on the same resource.
+ */
+export function planLabelSelector(object: Terraform, mode: "human" | "json"): string {
+  const name = object.getName();
+  const workspace = object.spec.workspace ?? "default";
+  const planName = mode === "json" ? `${name}.json` : name;
+  return `${PLAN_LABELS.planName}=${planName},${PLAN_LABELS.workspace}=${workspace}`;
+}
+
+/**
+ * Multi-chunk plans split into several resources: order them by their chunk annotation.
+ */
+export function sortPlanChunks<T extends { metadata: { annotations?: Partial<Record<string, string>> } }>(
+  items: T[],
+): T[] {
+  const chunk = (item: T) => Number(item.metadata.annotations?.[PLAN_ANNOTATIONS.chunkIndex] ?? "0");
+  return [...items].sort((a, b) => chunk(a) - chunk(b));
+}
+
+/**
  * Open the plan ConfigMap (human mode) or Secret (json mode) for a Terraform resource
  * in Freelens's native details drawer.
  *
@@ -25,20 +46,16 @@ export async function showPlanInDock(object: Terraform): Promise<void> {
   const ns = object.getNs() ?? "";
   const name = object.getName();
   const mode = object.spec.storeReadablePlan ?? "none";
-  const workspace = object.spec.workspace ?? "default";
 
   if (mode === "none") {
     Notifications.info(`${name}: spec.storeReadablePlan is unset. Set it to 'human' or 'json' to view plans.`);
     return;
   }
 
-  // JSON-mode plans are stored under `<name>.json` so the same label key can disambiguate
-  // human vs json artifacts on the same resource.
-  const planName = mode === "json" ? `${name}.json` : name;
-  const labelSelector = `${PLAN_LABELS.planName}=${planName},${PLAN_LABELS.workspace}=${workspace}`;
+  const labelSelector = planLabelSelector(object, mode);
 
   try {
-    const items =
+    const items: (Renderer.K8sApi.Secret | Renderer.K8sApi.ConfigMap)[] =
       mode === "json"
         ? ((await secretsApi.list({ namespace: ns }, { labelSelector })) ?? [])
         : ((await configMapApi.list({ namespace: ns }, { labelSelector })) ?? []);
@@ -50,12 +67,7 @@ export async function showPlanInDock(object: Terraform): Promise<void> {
       return;
     }
 
-    // Multi-chunk plans split into several resources; sort by chunk annotation and open the first.
-    const ordered = [...items].sort((a, b) => {
-      const ai = Number(a.metadata.annotations?.[PLAN_ANNOTATIONS.chunkIndex] ?? "0");
-      const bi = Number(b.metadata.annotations?.[PLAN_ANNOTATIONS.chunkIndex] ?? "0");
-      return ai - bi;
-    });
+    const ordered = sortPlanChunks(items);
 
     showDetails(ordered[0].selfLink);
 

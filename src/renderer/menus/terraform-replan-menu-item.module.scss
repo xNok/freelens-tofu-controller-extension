@@ -1,0 +1,42 @@
+.dialog {
+  min-width: 32rem;
+  max-width: 44rem;
+}
+
+.note {
+  margin-top: 0.75em;
+  opacity: 0.75;
+  font-size: 0.9em;
+}
+
+.commandRow {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5em;
+  margin-top: 0.5em;
+}
+
+.command {
+  flex: 1;
+  min-width: 0;
+  padding: 0.4em 0.6em;
+  background: var(--colorVague, #2a2a2a);
+  border-radius: 3px;
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.85em;
+  user-select: all;
+  overflow-x: auto;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+
+.copyButton {
+  padding: 0.4em 0.9em;
+  cursor: pointer;
+  border: 1px solid var(--borderFaintColor, #555);
+  background: transparent;
+  color: inherit;
+  border-radius: 3px;
+  flex-shrink: 0;
+}

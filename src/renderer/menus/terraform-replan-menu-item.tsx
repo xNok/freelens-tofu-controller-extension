@@ -1,131 +1,87 @@
 import { Common, Renderer } from "@freelensapp/extensions";
 import { reconcileRequestPatch } from "../../common/terraform-constants";
-import { withErrorPage } from "../components/error-page";
 import { isForbidden } from "../k8s/errors";
 import { patchTerraformStatus, Terraform } from "../k8s/terraform/terraform-v1alpha2";
+import { TerraformMenuItem } from "./terraform-menu-item";
+import styles from "./terraform-replan-menu-item.module.scss";
 
 const {
-  Component: { ConfirmDialog, Icon, MenuItem, Notifications },
+  Component: { ConfirmDialog, Notifications },
 } = Renderer;
 
-export interface TerraformReplanMenuItemProps extends Renderer.Component.KubeObjectMenuProps<Terraform> {
-  extension: Renderer.LensExtension;
-}
+export const TerraformReplanMenuItem = ({ object, toolbar }: Common.Types.KubeObjectMenuItemProps<Terraform>) => {
+  if (!object) return <></>;
 
-export const TerraformReplanMenuItem = (props: TerraformReplanMenuItemProps) =>
-  withErrorPage(props, () => {
-    const { object, toolbar } = props;
-    if (!object) return <></>;
+  const name = object.getName();
+  const ns = object.getNs() ?? "";
+  const tfctlCommand = ns ? `tfctl replan ${name} -n ${ns}` : `tfctl replan ${name}`;
 
-    const store = Terraform.getStore<Terraform>();
-    const name = object.getName();
-    const ns = object.getNs() ?? "";
-    const tfctlCommand = ns ? `tfctl replan ${name} -n ${ns}` : `tfctl replan ${name}`;
+  const copyTfctlCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(tfctlCommand);
+      Notifications.ok("tfctl command copied to clipboard");
+    } catch (err) {
+      Notifications.error(`Copy failed: ${err}`);
+    }
+  };
 
-    const copyTfctlCommand = async () => {
-      try {
-        await navigator.clipboard.writeText(tfctlCommand);
-        Notifications.ok("tfctl command copied to clipboard");
-      } catch (err) {
-        Notifications.error(`Copy failed: ${err}`);
-      }
-    };
-
-    const replan = () => {
-      ConfirmDialog.open({
-        ok: async () => {
+  const replan = () => {
+    ConfirmDialog.open({
+      ok: async () => {
+        try {
+          // Mirror tfctl: PATCH /status to clear plan.pending, then PATCH the main
+          // resource to request a reconcile. If the status PATCH is denied by RBAC on
+          // the `terraforms/status` subresource, fall back to the spec-only path so
+          // users without that permission still get a best-effort replan.
+          let statusCleared = true;
           try {
-            // Mirror tfctl: PATCH /status to clear plan.pending, then PATCH the main
-            // resource to request a reconcile. If the status PATCH is denied by RBAC on
-            // the `terraforms/status` subresource, fall back to the spec-only path so
-            // users without that permission still get a best-effort replan.
-            let statusCleared = true;
-            try {
-              await patchTerraformStatus(object, { plan: { pending: "" } });
-            } catch (statusErr) {
-              if (!isForbidden(statusErr)) throw statusErr;
-              statusCleared = false;
-              Common.logger.warn(
-                `[${props.extension.name}] replan: status patch denied, falling back to spec-only path: ${statusErr}`,
-              );
-            }
-
-            await store.patch(object, { ...reconcileRequestPatch(), spec: { approvePlan: "" } }, "merge");
-
-            if (statusCleared) {
-              Notifications.ok(`Replan requested for ${name}`);
-            } else {
-              Notifications.info(
-                `Reconciliation requested for ${name} (status patch blocked — likely RBAC on terraforms/status). Run the tfctl command for a clean replan.`,
-              );
-            }
-          } catch (err) {
-            Notifications.error(`Replan failed: ${err}`);
+            await patchTerraformStatus(object, { plan: { pending: "" } });
+          } catch (statusErr) {
+            if (!isForbidden(statusErr)) throw statusErr;
+            statusCleared = false;
+            Common.logger.warn(
+              `[tofu-controller] replan: status patch denied, falling back to spec-only path: ${statusErr}`,
+            );
           }
-        },
-        labelOk: "Replan",
-        message: (
-          <div style={{ minWidth: "32rem", maxWidth: "44rem" }}>
-            <p>
-              Request the controller to regenerate the plan for <b>{name}</b>?
-            </p>
-            <p style={{ marginTop: "0.75em", opacity: 0.75, fontSize: "0.9em" }}>
-              The extension patches <code>/status</code> to clear <code>plan.pending</code> and patches the main spec to
-              request a reconcile — the same operations <code>tfctl replan</code> performs. If the status patch is
-              denied by RBAC, the extension falls back to a spec-only reconcile; in that case run the equivalent command
-              instead:
-            </p>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "stretch",
-                gap: "0.5em",
-                marginTop: "0.5em",
-              }}
-            >
-              <code
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: "0.4em 0.6em",
-                  background: "var(--colorVague, #2a2a2a)",
-                  borderRadius: "3px",
-                  fontFamily: "var(--font-monospace, monospace)",
-                  fontSize: "0.85em",
-                  userSelect: "all",
-                  overflowX: "auto",
-                  whiteSpace: "nowrap",
-                  display: "flex",
-                  alignItems: "center",
-                }}
-              >
-                {tfctlCommand}
-              </code>
-              <button
-                type="button"
-                onClick={copyTfctlCommand}
-                style={{
-                  padding: "0.4em 0.9em",
-                  cursor: "pointer",
-                  border: "1px solid var(--borderFaintColor, #555)",
-                  background: "transparent",
-                  color: "inherit",
-                  borderRadius: "3px",
-                  flexShrink: 0,
-                }}
-              >
-                Copy
-              </button>
-            </div>
-          </div>
-        ),
-      });
-    };
 
-    return (
-      <MenuItem onClick={replan}>
-        <Icon material="restart_alt" interactive={toolbar} title="Replan" />
-        <span className="title">Replan</span>
-      </MenuItem>
-    );
-  });
+          await Terraform.getStore<Terraform>().patch(
+            object,
+            { ...reconcileRequestPatch(), spec: { approvePlan: "" } },
+            "merge",
+          );
+
+          if (statusCleared) {
+            Notifications.ok(`Replan requested for ${name}`);
+          } else {
+            Notifications.info(
+              `Reconciliation requested for ${name} (status patch blocked — likely RBAC on terraforms/status). Run the tfctl command for a clean replan.`,
+            );
+          }
+        } catch (err) {
+          Notifications.error(`Replan failed: ${err}`);
+        }
+      },
+      labelOk: "Replan",
+      message: (
+        <div className={styles.dialog}>
+          <p>
+            Request the controller to regenerate the plan for <b>{name}</b>?
+          </p>
+          <p className={styles.note}>
+            The extension patches <code>/status</code> to clear <code>plan.pending</code> and patches the main spec to
+            request a reconcile — the same operations <code>tfctl replan</code> performs. If the status patch is denied
+            by RBAC, the extension falls back to a spec-only reconcile; in that case run the equivalent command instead:
+          </p>
+          <div className={styles.commandRow}>
+            <code className={styles.command}>{tfctlCommand}</code>
+            <button type="button" className={styles.copyButton} onClick={copyTfctlCommand}>
+              Copy
+            </button>
+          </div>
+        </div>
+      ),
+    });
+  };
+
+  return <TerraformMenuItem icon="restart_alt" title="Replan" toolbar={toolbar} onClick={replan} />;
+};

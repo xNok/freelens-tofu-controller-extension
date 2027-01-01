@@ -1,6 +1,5 @@
 declare const classNames: {
   readonly page: "page";
-  readonly tableCell: "tableCell";
   readonly ready: "ready";
   readonly message: "message";
   readonly planPending: "planPending";

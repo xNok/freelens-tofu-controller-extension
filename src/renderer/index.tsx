@@ -5,6 +5,12 @@
 
 import { Renderer } from "@freelensapp/extensions";
 import { TerraformPreferencesStore } from "../common/store";
+import {
+  withDetailsErrorBoundary,
+  withMenuItemErrorBoundary,
+  withPageErrorBoundary,
+  withPreferenceErrorBoundary,
+} from "./components/error-boundary";
 import { TerraformDetails } from "./details/terraform-details-v1alpha2";
 import { TerraformIcon } from "./icons";
 import { Terraform } from "./k8s/terraform/terraform-v1alpha2";
@@ -21,12 +27,26 @@ import { TerraformOverviewPage } from "./pages/terraform-overview-page";
 import { TerraformsPage } from "./pages/terraforms-page-v1alpha2";
 import { TerraformPreferenceHint, TerraformPreferenceInput } from "./preferences/terraform-preference";
 
+// In menu order.
+const menuItems = [
+  TerraformReconcileMenuItem,
+  TerraformSuspendToggleMenuItem,
+  TerraformApprovePlanMenuItem,
+  TerraformReplanMenuItem,
+  TerraformShowPlanMenuItem,
+  TerraformForceUnlockMenuItem,
+  TerraformBreakGlassMenuItem,
+];
+
+// Every page, panel, menu item and preference renders inside an error boundary, so that an error it throws stays in
+// its place instead of replacing the whole cluster view. Each registration field is mapped through its wrapper, so an
+// entry added to it is wrapped too.
 export default class TofuControllerRenderer extends Renderer.LensExtension {
   async onActivate() {
-    TerraformPreferencesStore.getInstanceOrCreate().loadExtension(this);
+    await TerraformPreferencesStore.getInstanceOrCreate().loadExtension(this);
   }
 
-  appPreferences = [
+  appPreferences: Renderer.LensExtension["appPreferences"] = [
     {
       title: "Tofu Controller",
       components: {
@@ -34,22 +54,16 @@ export default class TofuControllerRenderer extends Renderer.LensExtension {
         Hint: () => <TerraformPreferenceHint />,
       },
     },
-  ];
+  ].map((registration) => withPreferenceErrorBoundary(this, registration));
 
-  kubeObjectDetailItems = [
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
+  kubeObjectDetailItems: Renderer.LensExtension["kubeObjectDetailItems"] = [
+    Renderer.K8sApi.detailsFor(Terraform, {
       priority: 10,
-      components: {
-        Details: (props: Renderer.Component.KubeObjectDetailsProps<Terraform>) => (
-          <TerraformDetails {...props} extension={this} />
-        ),
-      },
-    },
-  ];
+      Details: TerraformDetails,
+    }),
+  ].map((registration) => withDetailsErrorBoundary(this, registration));
 
-  clusterPages = [
+  clusterPages: Renderer.LensExtension["clusterPages"] = [
     {
       id: PAGE_IDS.overview,
       components: {
@@ -68,7 +82,7 @@ export default class TofuControllerRenderer extends Renderer.LensExtension {
         Page: () => <TerraformNewPage extension={this} />,
       },
     },
-  ];
+  ].map((registration) => withPageErrorBoundary(this, registration));
 
   clusterPageMenus = [
     {
@@ -96,93 +110,28 @@ export default class TofuControllerRenderer extends Renderer.LensExtension {
     },
   ];
 
-  kubeObjectMenuItems = [
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
-      components: {
-        MenuItem: (props: Renderer.Component.KubeObjectMenuProps<Terraform>) => (
-          <TerraformReconcileMenuItem {...props} extension={this} />
-        ),
-      },
-    },
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
-      components: {
-        MenuItem: (props: Renderer.Component.KubeObjectMenuProps<Terraform>) => (
-          <TerraformSuspendToggleMenuItem {...props} extension={this} />
-        ),
-      },
-    },
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
-      components: {
-        MenuItem: (props: Renderer.Component.KubeObjectMenuProps<Terraform>) => (
-          <TerraformApprovePlanMenuItem {...props} extension={this} />
-        ),
-      },
-    },
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
-      components: {
-        MenuItem: (props: Renderer.Component.KubeObjectMenuProps<Terraform>) => (
-          <TerraformReplanMenuItem {...props} extension={this} />
-        ),
-      },
-    },
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
-      components: {
-        MenuItem: (props: Renderer.Component.KubeObjectMenuProps<Terraform>) => (
-          <TerraformShowPlanMenuItem {...props} extension={this} />
-        ),
-      },
-    },
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
-      components: {
-        MenuItem: (props: Renderer.Component.KubeObjectMenuProps<Terraform>) => (
-          <TerraformForceUnlockMenuItem {...props} extension={this} />
-        ),
-      },
-    },
-    {
-      kind: Terraform.kind,
-      apiVersions: Terraform.crd.apiVersions,
-      components: {
-        MenuItem: (props: Renderer.Component.KubeObjectMenuProps<Terraform>) => (
-          <TerraformBreakGlassMenuItem {...props} extension={this} />
-        ),
-      },
-    },
-  ];
+  // The extension presents Terraforms on its own pages, so the host leaves them out of its Custom Resources tree.
+  customResources = [Terraform];
+
+  kubeObjectMenuItems: Renderer.LensExtension["kubeObjectMenuItems"] = menuItems
+    .map((MenuItem) => Renderer.K8sApi.menuItemFor(Terraform, { MenuItem }))
+    .map((registration) => withMenuItemErrorBoundary(this, registration));
 
   commands = [
     {
       id: "tofu-controller.overview",
       title: "Tofu Controller: open overview",
-      action: ({ navigate }: { navigate: (url: string) => void }) => {
-        navigate(pageUrl(this, PAGE_IDS.overview));
-      },
+      action: ({ navigate }: { navigate: (url: string) => void }) => navigate(pageUrl(this, PAGE_IDS.overview)),
     },
     {
       id: "tofu-controller.terraforms.list",
       title: "Tofu Controller: open Terraform list",
-      action: ({ navigate }: { navigate: (url: string) => void }) => {
-        navigate(pageUrl(this, PAGE_IDS.terraforms));
-      },
+      action: ({ navigate }: { navigate: (url: string) => void }) => navigate(pageUrl(this, PAGE_IDS.terraforms)),
     },
     {
       id: "tofu-controller.terraforms.new",
       title: "Tofu Controller: new Terraform resource",
-      action: ({ navigate }: { navigate: (url: string) => void }) => {
-        navigate(pageUrl(this, PAGE_IDS.newTerraform));
-      },
+      action: ({ navigate }: { navigate: (url: string) => void }) => navigate(pageUrl(this, PAGE_IDS.newTerraform)),
     },
   ];
 }

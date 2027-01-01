@@ -75,6 +75,7 @@
       margin-bottom: 0.4rem;
       a {
         cursor: pointer;
+        color: inherit;
       }
     }
 
@@ -85,30 +86,19 @@
   }
 }
 
-.summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0;
+.statValue {
+  font-size: 2.5rem;
+  font-weight: 600;
+  margin-top: 0.25rem;
 }
 
-.card {
-  border: 1px solid var(--borderFaintColor, rgba(127, 127, 127, 0.25));
-  border-radius: 6px;
-  padding: 0.85rem 1rem;
+.secondaryText {
+  color: var(--textColorSecondary, #888);
+  font-size: 0.85rem;
+}
 
-  .label {
-    font-size: 0.8rem;
-    color: var(--textColorSecondary, #888);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .value {
-    font-size: 1.6rem;
-    font-weight: 600;
-    margin-top: 0.25rem;
-  }
+.pageActions {
+  margin-top: 1rem;
 }
 
 .section {
@@ -123,7 +113,8 @@
   }
 }
 
-table {
+// Scoped to the overview: the host loads every extension stylesheet globally.
+.table {
   width: 100%;
   border-collapse: collapse;
 
